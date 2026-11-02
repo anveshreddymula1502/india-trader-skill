@@ -671,10 +671,30 @@ is open:
 /loop 5m run paper.py sync and alerts.py check, and tell me only if something changed
 ```
 
-For the evening jobs, ask Claude to set up a scheduled task, for example:
+For the evening jobs there is a ready routine, `schedules/evening.md`: every
+weekday at 19:00 IST it reads the day's NSE filings for **every** listed
+company (`news.py --market`), the new bulk and block deals (`deals.py new`),
+and writes `trader/reports/YYYY-MM-DD.md`: results due tomorrow, your stocks,
+the important filings across the market, the big deals. It can email it too.
 
-> "Every weekday at 19:00 IST, run trader-news on my watchlist, then
-> deals.py new, and summarise anything important."
+To run it in the cloud (your PC can be off), it needs a memory, because a
+cloud run starts from a fresh clone:
+
+1. Make a **private** GitHub repo, say `india-trader-data`, and make your
+   `trader/` folder a clone of it (`trader/` is ignored by this repo, so
+   nothing leaks into it):
+   ```bash
+   cd trader && git init -b main && git add -A && git commit -m "Start"
+   git remote add origin https://github.com/<you>/india-trader-data.git && git push -u origin main
+   ```
+2. At claude.ai, connect GitHub (both repos) and, for the email, Gmail.
+3. Ask Claude: *"/schedule a routine every weekday at 19:00 IST (cron
+   `30 13 * * 1-5`) on india-trader-skill and india-trader-data: follow
+   schedules/evening.md"*. Run it once by hand first: NSE and Yahoo can
+   refuse cloud addresses, and then the same routine runs on your PC instead.
+
+Each morning, `git -C trader pull` brings last night's report and state down
+before you scan.
 
 What should run when:
 
@@ -773,6 +793,7 @@ All inside `trader/` in the folder you work in (never committed: it is in
 | `alerts.json` | alerts | your alert rules |
 | `metrics.json` | analyst `--metrics` | one row of numbers per company |
 | `filings/` | analyst | saved results PDFs |
+| `reports/` | the evening routine | one summary a day, and `latest.json` |
 | `state/risk.json` | risk | today's verdicts, by order fingerprint |
 | `state/broker.json` | broker | every yes, no, placed and filled, append only |
 | `state/paper.json` | paper | the paper book: open legs and closed P&L |

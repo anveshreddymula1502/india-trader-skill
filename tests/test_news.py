@@ -128,6 +128,40 @@ class Cli(unittest.TestCase):
                                  "--dry-run", "--no-headlines", "--state", os.path.join(d, "s.json")])
             self.assertIn("NOSUCHCO is not on NSE's equity list", text)
 
+    def test_market_shows_every_filing_but_fetches_headlines_for_yours_only(self):
+        fetched = []
+        get = news.Fetcher.get
+
+        def spy(self, url, name):
+            fetched.append(name)
+            return get(self, url, name)
+
+        news.Fetcher.get = spy
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                code, text, err = run(["--market", "--symbols", "MARICO", "--offline", D,
+                                       "--now", "2026-11-02 22:30", "--dry-run",
+                                       "--state", os.path.join(d, "s.json")])
+        finally:
+            news.Fetcher.get = get
+        self.assertEqual(code, 0, err)
+        self.assertIn("NEPHROPLUS", text)
+        self.assertIn("2026-11-02 15:40 IST  MARICO", text)
+        self.assertEqual(sorted(n for n in fetched if n.startswith(("gnews-", "chart-"))),
+                         ["chart-MARICO.json", "gnews-MARICO.xml"])
+
+    def test_market_runs_with_no_symbols_of_your_own(self):
+        with tempfile.TemporaryDirectory() as d:
+            x = os.path.join(d, "x")
+            code, text, err = run(["--market", "--offline", D, "--now", "2026-11-02 22:30", "--dry-run",
+                                   "--state", os.path.join(d, "s.json"),
+                                   "--portfolio", x, "--watchlist", x, "--plan", x])
+            self.assertEqual(code, 0, err)
+            self.assertIn("NEPHROPLUS", text)
+            code, _, _ = run(["--offline", D, "--now", "2026-11-02 22:30", "--dry-run",
+                              "--portfolio", x, "--watchlist", x, "--plan", x])
+            self.assertEqual(code, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

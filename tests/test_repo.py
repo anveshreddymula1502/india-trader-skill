@@ -37,8 +37,10 @@ class Repo(unittest.TestCase):
         self.assertEqual(found, sorted(SKILLS))
 
     def test_root(self):
-        root = sorted(d for d in os.listdir(ROOT) if not d.startswith(".git"))
-        self.assertEqual(root, sorted([".claude-plugin", "GUIDE.md", "LICENSE", "README.md", "tests"] + SKILLS))
+        # trader/ is your own data (git-ignored), made by following GUIDE.md
+        root = sorted(d for d in os.listdir(ROOT) if not d.startswith(".git") and d != "trader")
+        self.assertEqual(root, sorted([".claude-plugin", "GUIDE.md", "LICENSE", "README.md", "schedules", "tests"]
+                                      + SKILLS))
 
     def test_frontmatter_name_and_description(self):
         for s in SKILLS:

@@ -32,7 +32,13 @@ python3 "${CLAUDE_SKILL_DIR}/news.py"                               # watchlist 
 python3 "${CLAUDE_SKILL_DIR}/news.py" --symbols RELIANCE TCS INFY
 python3 "${CLAUDE_SKILL_DIR}/news.py" --symbols MARICO --all --hours 72
 python3 "${CLAUDE_SKILL_DIR}/news.py" --no-headlines                # exchange filings only
+python3 "${CLAUDE_SKILL_DIR}/news.py" --market                      # filings for every NSE stock
 ```
+
+`--market` adds every company on NSE's equity list to the filings and the
+RESULTS DUE check (the NSE feed is one request for the whole market anyway);
+headlines and moves stay on your own symbols. The evening routine
+(`schedules/evening.md`) uses it.
 
 Other flags: `--no-moves`, `--move-pct 3`, `--json`, `--dry-run`,
 `--offline DIR`, `--now "2026-11-02 18:00"` (IST).

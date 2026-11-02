@@ -11,10 +11,13 @@ results due today or on the next trading day.
     python3 news.py --symbols MARICO --all --hours 72  # everything in the last 3 days, seen or not
     python3 news.py --no-headlines                   # exchange filings only
     python3 news.py --no-moves                       # skip the price line per symbol
+    python3 news.py --market                         # filings for every NSE stock, headlines for yours
 
 Your symbols, when --symbols is not given: every hit in trader/watchlist.json
 (trader-scanner), the symbol in trader/plan.json (trader-exit) and the
-positions in trader/portfolio.json.
+positions in trader/portfolio.json. With --market, the filings and RESULTS
+DUE cover every company on NSE's equity list as well; headlines and moves
+stay on your symbols (one request each, so not 2,000 of them).
 
 Sources:
   - NSE corporate announcements, one feed for the whole market (results,
@@ -666,6 +669,8 @@ def main(argv=None):
     ap.add_argument("--move-pct", type=float, default=MOVE_PCT, help="flag a move this big (percent)")
     ap.add_argument("--offline", metavar="DIR")
     ap.add_argument("--now", help="pretend it is this IST time, e.g. \"2026-11-02 18:00\"")
+    ap.add_argument("--market", action="store_true",
+                    help="filings and RESULTS DUE for every NSE stock; headlines and moves for yours only")
     ap.add_argument("--dry-run", action="store_true", help="do not update the state files")
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
@@ -679,7 +684,7 @@ def main(argv=None):
             watch.update({s: known[s] for s in watch if known.get(s)})
         else:
             watch = known
-        if not watch:
+        if not watch and not args.market:
             print("news.py: no symbols. Pass --symbols, or run /trader-scanner first (it writes "
                   "trader/watchlist.json).", file=sys.stderr)
             return 2
@@ -700,14 +705,15 @@ def main(argv=None):
         for a in fresh:
             a["symbol"] = symbol_for(a["company"], a["link"], names, by_key)
         anns = fresh if args.dry_run else merge_archive(args.archive, fresh, now)
-        items = announcement_items(anns, watch)
+        filing_watch = {**names, **watch} if args.market else watch
+        items = announcement_items(anns, filing_watch)
         if not args.no_headlines:
             items += collect_headlines(fetcher, watch, names, errors)
         items = dedupe(tag(items, watch, names))
         state = load_json(args.state) or {}
         shown = select(items, state, now, hours=args.hours, show_all=args.all)
         moves = [] if args.no_moves else collect_moves(fetcher, watch, errors)
-        due = results_due(anns, watch, today)
+        due = results_due(anns, filing_watch, today)
     except NewsError as exc:
         print("news.py: %s" % exc, file=sys.stderr)
         return 2
