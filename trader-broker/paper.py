@@ -24,16 +24,26 @@ sync      replays each open position bar by bar from its fill: a bar whose
           the bar that starts then. A limit entry not filled by then is dropped.
 status    open positions with their legs, closed ones with P&L after charges.
 
+Slippage: a market fill on paper lands "paper_slippage_pct" (default 0.05 %,
+in trader/config.json, or --slippage) worse than the price it is based on,
+rounded to the NSE tick away from you (up for a buy, down for a sell). That
+covers market entries, a stop-loss (an SL-M becomes a market order when it
+triggers), the flat-by sell and a flatten ticket. A LIMIT order (the target
+leg, a limit entry) fills at its own price, never better, never worse.
+An explicit --price is used as given.
+
 Every fill goes through ticket.py's own records: trader/state/broker.json (so
 trader-risk counts today's trades and loss) and trader/portfolio.json (cash,
-less the estimated charges of each leg). Paper fills are kinder than real ones:
-no queue, no partial fills, no impact. Treat a paper profit as a ceiling.
+less the estimated charges of each leg). Paper fills are still kinder than
+real ones: no queue, no partial fills, no impact on a big order. Treat a
+paper profit as a ceiling.
 """
 
 import argparse
 import datetime
 import gzip
 import json
+import math
 import os
 import sys
 import urllib.error
@@ -49,6 +59,9 @@ INTERVALS = {"1m": 60, "5m": 300}
 OPEN = datetime.time(9, 15)
 CLOSE = datetime.time(15, 30)
 EPOCH = datetime.datetime(1970, 1, 1)
+SLIPPAGE_PCT = 0.05   # a market fill lands this much worse than its price, by default
+TICK_BANDS = ((250, 0.01), (1000, 0.05), (5000, 0.10), (10000, 0.50), (20000, 1.00))  # NSE, April 2025
+TOP_TICK = 5.00
 CHARGES = {  # same estimate as trader-budget and trader-risk, per leg here
     "brokerage_pct": 0.03, "brokerage_max": 20.0, "stt_sell_pct": 0.025, "exchange_pct": 0.00297,
     "sebi_per_crore": 10.0, "stamp_buy_pct": 0.003, "gst_pct": 18.0,
@@ -84,6 +97,40 @@ def leg_charges(side, qty, price, rates):
     tax = t * (rates["stamp_buy_pct"] if side == "buy" else rates["stt_sell_pct"]) / 100.0
     gst = (brokerage + exch + sebi) * rates["gst_pct"] / 100.0
     return round(brokerage + exch + sebi + tax + gst, 2)
+
+
+# ---------------------------------------------------------------- slippage
+
+def tick_for(price):
+    """The NSE tick size for this price's band."""
+    for upto, tick in TICK_BANDS:
+        if price < upto:
+            return tick
+    return TOP_TICK
+
+
+def slippage_pct(a, cfg):
+    if getattr(a, "slippage", None) is not None:
+        pct = a.slippage
+    else:
+        pct = cfg.get("paper_slippage_pct", SLIPPAGE_PCT)
+    try:
+        pct = float(pct or 0)
+    except (TypeError, ValueError):
+        raise PaperError("paper_slippage_pct must be a number of percent, like 0.05")
+    if not 0 <= pct < 5:
+        raise PaperError("paper_slippage_pct must be from 0 to under 5 percent, got %s" % pct)
+    return pct
+
+
+def slipped(side, price, pct):
+    """A market fill on paper: pct worse than price, on the tick (up for a buy, down for a sell)."""
+    if not pct:
+        return round(price, 2)
+    tick = tick_for(price)
+    raw = price * (1 + pct / 100.0) if side == "buy" else price * (1 - pct / 100.0)
+    n = round(raw / tick, 6)
+    return round((math.ceil(n) if side == "buy" else math.floor(n)) * tick, 2)
 
 
 # ---------------------------------------------------------------- bars
@@ -220,6 +267,7 @@ def cmd_place(a):
         px, at = last_price(bars, step, now_ist)
     book = load_book(a.book)
     rates = charge_rates(cfg)
+    slip = 0.0 if a.price is not None else slippage_pct(a, cfg)
     n = sum(1 for p in book["positions"]) + 1
     pid = "PAPER-%s-%d" % (today.replace("-", ""), n)
     if side == "sell":
@@ -228,7 +276,7 @@ def cmd_place(a):
             raise PaperError("no open paper position in %s to sell" % sym)
         ticket.record_result(a, orders, cfg, state, today, now, "placed", pid, "paper fill")
         for p in open_pos:
-            sell(a, cfg, p, px, at, "flatten", now)
+            sell(a, cfg, p, slipped("sell", px, slip), at, "flatten", now)
             print(describe_close(p))
         ticket.write_json(a.book, book)
         return 0
@@ -247,7 +295,7 @@ def cmd_place(a):
         print("PAPER %s: buy %d %s, limit %s, waiting (last %s). paper.py sync fills it if the price comes "
               "down to the limit before %s." % (pid, qty, sym, ticket._p(limit), ticket._p(px), pos["flat_by"]))
         return 0
-    fill = min(px, limit) if limit else px
+    fill = min(px, limit) if limit else slipped("buy", px, slip)
     fees = leg_charges("buy", qty, fill, rates)
     ticket.apply_fill(a.portfolio, cfg, sym, "buy", qty, fill, today, fees)
     ticket.log_fill(a.state, now, today, sym, "buy", qty, fill, {"paper": True, "charges": fees})
@@ -256,8 +304,11 @@ def cmd_place(a):
                      "target": {"type": "LIMIT", "price": pos["target"]}} if pos["stop"] else {})
     book["positions"].append(pos)
     ticket.write_json(a.book, book)
-    print("PAPER %s: bought %d %s at %s (%s IST), charges %s." % (pid, qty, sym, ticket._p(fill),
-                                                                   at.strftime("%H:%M"), ticket._money(fees)))
+    how = ""
+    if not limit and slip and fill != px:
+        how = " (last %s + %g%% slippage, on the tick)" % (ticket._p(px), slip)
+    print("PAPER %s: bought %d %s at %s%s (%s IST), charges %s." % (pid, qty, sym, ticket._p(fill), how,
+                                                                     at.strftime("%H:%M"), ticket._money(fees)))
     if pos["legs"]:
         print("Paper legs at the broker: stop-loss SL-M sell at %s, target LIMIT sell at %s; flat by %s IST."
               % (ticket._p(pos["stop"]), ticket._p(pos["target"]), pos["flat_by"]))
@@ -300,6 +351,7 @@ def cmd_sync(a):
         print("No open paper positions.")
         return 1
     rates = charge_rates(cfg)
+    slip = slippage_pct(a, cfg)
     for p in live:
         bars, step = load_bars(p["symbol"], p.get("interval") or a.interval, a.offline)
         for _ in range(2):            # a pending entry can fill and then hit a leg in the same sync
@@ -330,6 +382,8 @@ def cmd_sync(a):
             if px is None:
                 raise PaperError("no bar at %s for %s to square off at: give paper.py sync a later --now, or "
                                  "flatten with ticket.py" % (p["flat_by"], p["symbol"]))
+            if what in ("stop", "flat-by"):      # SL-M and the square-off are market orders; the target is a LIMIT
+                px = slipped("sell", px, slip)
             sell(a, cfg, p, px, when, what, now)
             print(describe_close(p))
             break
@@ -356,6 +410,14 @@ def cmd_status(a):
                      ticket._p(p["target"]) if p.get("target") else "-", p["flat_by"]))
         else:
             print("PAPER %s %s: %s." % (p["id"], p["symbol"], p["status"]))
+    closed = [p for p in rows if p["status"] == "closed"]
+    if closed:
+        how = {k: sum(1 for p in closed if p["exit_reason"] == k) for k in ("target", "stop", "flat-by", "flatten")}
+        wins = sum(1 for p in closed if p["net"] > 0)
+        fees = sum(p["entry_charges"] + p["exit_charges"] for p in closed)
+        print("%d closed: %d at the target, %d at the stop, %d at the flat-by, %d flattened. %d of %d made money "
+              "after charges; charges paid %s." % (len(closed), how["target"], how["stop"], how["flat-by"],
+                                                   how["flatten"], wins, len(closed), ticket._money(fees)))
     print("Net paper P&L, closed positions, after estimated charges: %s." % ticket._money(net))
     return 0
 
@@ -384,10 +446,12 @@ def main(argv=None):
     p.add_argument("--risk", default="trader/state/risk.json")
     p.add_argument("--price", type=float, help="fill at this price instead of the last bar's close")
     p.add_argument("--interval", choices=["1m", "5m"], default="1m")
+    p.add_argument("--slippage", type=float, help="percent worse on a market fill (config paper_slippage_pct, 0.05)")
     p.add_argument("--offline", metavar="PATH", help="a saved Yahoo chart (.json/.json.gz) or a folder")
     p = sub.add_parser("sync", help="walk the bars: stop, target or flat-by")
     common(p)
     p.add_argument("--interval", choices=["1m", "5m"], default="1m")
+    p.add_argument("--slippage", type=float, help="percent worse on a market fill (config paper_slippage_pct, 0.05)")
     p.add_argument("--offline", metavar="PATH", help="a saved Yahoo chart (.json/.json.gz) or a folder")
     p = sub.add_parser("status", help="paper positions and P&L")
     common(p)

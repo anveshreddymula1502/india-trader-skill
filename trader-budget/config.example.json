@@ -27,6 +27,7 @@
   },
   "broker": "paper",
   "paper": true,
+  "paper_slippage_pct": 0.05,
   "blocked": [],
   "allow_options": false,
   "allow_margin": false,

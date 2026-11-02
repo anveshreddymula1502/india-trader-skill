@@ -104,16 +104,17 @@ class PaperRoundTrip(unittest.TestCase):
         self.assertEqual(self.ticket("approve", "--index", "1", "--reply", "yes")[0], 0)
         code, text, err = self.paper("place", "--index", "1", "--interval", "5m", "--offline", CHART)
         self.assertEqual(code, 0, err)
-        self.assertIn("bought 60 RELIANCE at 1234.50 (09:35 IST), charges ₹28.51", text)
+        self.assertIn("bought 60 RELIANCE at 1235.20 (last 1234.50 + 0.05% slippage, on the tick) (09:35 IST), "
+                      "charges ₹28.51", text)
         code, text, err = self.paper("sync", "--interval", "5m", "--offline", CHART, now="2026-11-02 15:20")
         self.assertEqual(code, 0, err)
         self.assertIn("sold 60 at 1245.90 (target) at 10:25 IST", text)
         with open(self.p("portfolio.json")) as fh:
             pf = json.load(fh)
-        self.assertEqual(pf, {"cash": 100610.49, "positions": []})
+        self.assertEqual(pf, {"cash": 100568.49, "positions": []})
         with open(self.p("paper.json")) as fh:
             pos = json.load(fh)["positions"][0]
-        self.assertEqual((pos["status"], pos["exit_reason"], pos["net"]), ("closed", "target", 610.49))
+        self.assertEqual((pos["status"], pos["exit_reason"], pos["net"]), ("closed", "target", 568.49))
         # trader-risk now sees the placed entry: a second RELIANCE buy today is a duplicate
         with open(self.p("broker.json")) as fh:
             state = json.load(fh)
@@ -136,6 +137,35 @@ class PaperRoundTrip(unittest.TestCase):
         self.assertIn("still open", text)
         code, text, _ = self.paper("sync", "--interval", "5m", "--offline", CHART, now="2026-11-02 15:20")
         self.assertIn("(flat-by) at 15:10 IST", text)
+        with open(self.p("paper.json")) as fh:
+            pos = json.load(fh)["positions"][0]
+        # the square-off is a market sell: it slips under the 15:10 bar's open, onto the tick
+        self.assertEqual(round(pos["exit"] * 10) / 10, pos["exit"])
+
+    def test_an_explicit_price_does_not_slip(self):
+        self.assertEqual(self.ticket("approve", "--index", "1", "--reply", "yes")[0], 0)
+        code, text, err = self.paper("place", "--index", "1", "--price", "1234.50")
+        self.assertEqual(code, 0, err)
+        self.assertIn("bought 60 RELIANCE at 1234.50 (", text)
+
+
+class Slippage(unittest.TestCase):
+    def test_market_fills_land_worse_on_the_tick(self):
+        self.assertEqual(paper.slipped("buy", 1234.5, 0.05), 1235.2)     # 1235.12 up to the 0.10 tick
+        self.assertEqual(paper.slipped("sell", 1223.1, 0.05), 1222.4)    # 1222.49 down to the tick
+        self.assertEqual(paper.slipped("buy", 7.43, 0.05), 7.44)         # the 0.01 tick under 250
+        self.assertEqual(paper.slipped("buy", 1234.5, 0), 1234.5)
+
+    def test_the_setting(self):
+        class A(object):
+            slippage = None
+        self.assertEqual(paper.slippage_pct(A(), {}), 0.05)
+        self.assertEqual(paper.slippage_pct(A(), {"paper_slippage_pct": 0}), 0.0)
+        A.slippage = 0.1
+        self.assertEqual(paper.slippage_pct(A(), {"paper_slippage_pct": 0}), 0.1)
+        A.slippage = 7
+        with self.assertRaises(paper.PaperError):
+            paper.slippage_pct(A(), {})
 
 
 class Charges(unittest.TestCase):

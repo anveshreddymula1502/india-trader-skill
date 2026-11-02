@@ -3,8 +3,11 @@
   "description": "11 Claude skills for intraday trading on the NSE: scan the Nifty for setups, track the filings and the news, time every entry and exit, and replay every outcome before you risk a rupee. Paper trading first.",
   "version": "1.0.0",
   "author": {
-    "name": "india-trader-skill contributors"
+    "name": "anveshreddymula1502",
+    "url": "https://github.com/anveshreddymula1502"
   },
+  "homepage": "https://github.com/anveshreddymula1502/india-trader-skill",
+  "repository": "https://github.com/anveshreddymula1502/india-trader-skill",
   "license": "MIT",
   "keywords": [
     "claude-code",

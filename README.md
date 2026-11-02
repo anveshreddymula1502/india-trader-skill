@@ -23,7 +23,14 @@ not a setting: Indian brokers have no paper accounts.
 
 ## Install
 
-As a plugin, in Claude Code, from a local copy:
+As a plugin, in Claude Code, straight from GitHub:
+
+```
+/plugin marketplace add anveshreddymula1502/india-trader-skill
+/plugin install india-trader-skill@india-trader-skill
+```
+
+Or from a local copy (`git clone https://github.com/anveshreddymula1502/india-trader-skill.git`):
 
 ```
 /plugin marketplace add ./india-trader-skill
@@ -97,9 +104,9 @@ replay it from saved bars).
    LIMIT sell at 1,245.90.
 6. **`/trader-risk`**: PASS, with the reasons it checked.
 7. **`/trader-broker`** shows the ticket. You type yes for that exact order.
-   On paper, `paper.py place` buys 60 at 1,234.50 and `paper.py sync` finds
-   the target filled on the 10:25 bar: gross ₹684, charges ₹73.51, net
-   ₹610.49. With Kite, Claude makes the three `place_order` calls and
+   On paper, `paper.py place` buys 60 at 1,235.20 (the 1,234.50 signal plus
+   0.05 % slippage, on the tick) and `paper.py sync` finds the target filled
+   on the 10:25 bar: gross ₹642, charges ₹73.51, net ₹568.49. With Kite, Claude makes the three `place_order` calls and
    Claude's own "Allow once / Deny" card asks you each time.
 8. **`/trader-alerts`** rings on the stop, the target and at 15:10.
 
@@ -168,8 +175,12 @@ card is a second check. No F&O, MIS leverage, CNC delivery or short selling
 unless you turn them on.
 
 **Paper first.** `"broker": "paper"` and `"paper": true` are the defaults.
-The paper broker fills at the last bar's price with no queue, no partial
-fills and no slippage: a paper profit is a ceiling, not a forecast.
+The paper broker fills market orders (entries, stop-losses, the flat-by
+sell) 0.05 % worse than the last price, on the tick (`"paper_slippage_pct"`
+in the config), and limit orders at their own price. It still has no queue,
+no partial fills and no impact from a big order: a paper profit is a
+ceiling, not a forecast. `paper.py status --all` totals the record: how many
+trades hit the target, the stop or the flat-by, and the charges paid.
 
 **Zerodha Kite.** Zerodha's hosted MCP server (`mcp.kite.trade`) leaves out
 the tools that place orders. Placing orders needs the server self-hosted

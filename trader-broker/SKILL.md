@@ -76,8 +76,13 @@ its own. With `"broker": "paper"`:
    through), then target; at `flat_by` anything open is sold at that bar's
    open. Each leg's charges come out of cash, and the net P&L is logged.
 
-Paper fills are kinder than real ones: no queue, no partial fills, no impact,
-no slippage on a market order. A paper profit is a ceiling, not a forecast.
+Market fills on paper (the entry, a triggered stop-loss, the flat-by sell, a
+flatten) land `"paper_slippage_pct"` worse than the price, 0.05 % by default,
+rounded to the tick against you; limit fills (the target) get their own price.
+Paper is still kinder than real fills: no queue, no partial fills, no impact.
+A paper profit is a ceiling, not a forecast. After a few weeks, `paper.py
+status --all` gives the record: target / stop / flat-by counts, how many
+trades made money after charges, the charges paid, and the net.
 
 ## Going live: Zerodha Kite MCP (when the user decides to)
 
@@ -156,9 +161,10 @@ ORDER 1 of 1, PAPER, paper trading (paper.py, no broker)
   READY: trader-risk PASS, waiting for your yes
 ```
 
-The user replies "yes". `paper.py place` buys 60 at 1234.50 (charges ₹28.51);
+The user replies "yes". `paper.py place` buys 60 at 1235.20: the last price
+1234.50 plus 0.05 % slippage, rounded up to the ₹0.10 tick (charges ₹28.51).
 `paper.py sync` after the close finds the target filled on the 10:25 bar:
-gross ₹684, charges ₹73.51, net ₹610.49.
+gross ₹642, charges ₹73.51, net ₹568.49.
 
 ## What it never does
 

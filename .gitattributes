@@ -1,0 +1,5 @@
+# Unix line endings everywhere, also in a Windows checkout: the tests read the files byte for byte
+* text=auto eol=lf
+*.gz binary
+*.png binary
+*.pdf binary
