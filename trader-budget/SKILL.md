@@ -1,166 +1,118 @@
 ---
 name: trader-budget
 description: >-
-  Budget Manager. Sizes every position to your budget and your max loss per
-  trade. Reads the trade plan from trader-exit (entry, stop, target), finds
-  the whole shares that fit inside four limits (max loss per trade, position
-  cap, max order, cash after your buffer), says which limit decided it, and
-  writes ONE bracket order (entry, stop-loss, take-profit) to
-  trader/orders.json in the exact shape of Alpaca's place_stock_order. A stop
-  too far away for your max loss is a plain refusal, not a smaller order.
-  Nothing is placed. Use when the user says "how many shares", "size this
-  trade", "how much should I buy", "I have $5,000", "I only want to risk $50
-  a trade", "set my rules", "keep 10% in cash", or after /trader-exit writes
-  a plan.
-argument-hint: "[budget in dollars]"
+  Budget Manager for NSE intraday trades. Sizes every position to your
+  budget and your max loss per trade, in rupees, with the round trip's
+  charges inside the max loss (brokerage, STT, exchange charges, SEBI fee,
+  stamp duty and GST, on a discount broker's intraday schedule you can
+  override). Reads the trade plan from trader-exit (entry, stop, target),
+  finds the whole shares that fit four limits (max loss per trade, position
+  cap, max order, cash after a buffer; no MIS leverage), refuses a trade
+  whose stop is too far for your max loss or whose target does not cover the
+  fees, and writes one bracket order (entry, SL-M stop-loss, LIMIT target)
+  to trader/orders.json for trader-risk. Never places anything. Use when the
+  user says "how many shares", "size this trade", "how much should I buy",
+  "what's my position size", "risk 1000 rupees", or after /trader-exit or
+  /trader-timemachine and before /trader-risk.
+argument-hint: "[--budget RUPEES] [--limit [PRICE]]"
 ---
 
 # trader-budget
 
-The Budget Manager turns a plan ("buy TSLA at 364.18, stop 358.32") into an
-exact order ("buy 8 shares"), inside rules the user sets once. The stop
-decides the size: the further away the stop, the fewer shares. It writes a
-proposal only. trader-risk checks it and trader-broker asks the user yes or
-no. Day trading loses most people money. Sizing to a max loss keeps each
-loss small; it does not make a trade win.
+The Budget Manager turns a plan into a number of shares. The number comes
+from the stop, not from how good the trade looks: the further away the stop,
+the fewer shares, so the loss at the stop stays the same. In India the
+charges matter too: on a ₹75,000 intraday round trip they are about ₹73, a
+tenth of a ₹750 loss. So they go inside the max loss, not on top of it.
 
 `${CLAUDE_SKILL_DIR}` below is this skill's folder (where this SKILL.md lives).
+On Windows, run the commands with `python` instead of `python3`: the Windows Python installer
+does not create a `python3` command, and `python3` there opens the Microsoft Store instead.
 
 ```bash
-python3 "${CLAUDE_SKILL_DIR}/size.py"                        # trader/plan.json + trader/config.json
-python3 "${CLAUDE_SKILL_DIR}/size.py" --write                # write trader/orders.json
-python3 "${CLAUDE_SKILL_DIR}/size.py" --limit --write        # a limit order at the plan's entry
-python3 "${CLAUDE_SKILL_DIR}/size.py" --limit 364.00 --json  # a limit order at 364.00
-python3 "${CLAUDE_SKILL_DIR}/size.py" --weights AAPL=40,KO=60 --config split.json   # weights mode, below
+python3 "${CLAUDE_SKILL_DIR}/size.py"                     # trader/plan.json + trader/config.json
+python3 "${CLAUDE_SKILL_DIR}/size.py" --write             # write trader/orders.json
+python3 "${CLAUDE_SKILL_DIR}/size.py" --limit             # a limit order at the plan's entry
+python3 "${CLAUDE_SKILL_DIR}/size.py" --budget 200000 --json
 ```
-
-`--now "2026-10-19 10:15"` pins the clock (New York time). A plan for
-another day is refused: make a new one with trader-exit.
 
 ## What it reads and writes
 
 | file | what |
 | --- | --- |
-| `trader/config.json` | the rules (start from `config.example.json` in this folder) |
-| `trader/plan.json` | the trade: entry, stop, target, setup, flat-by time (trader-exit writes it) |
-| `trader/prices.json` | optional: a fresh price above the plan's entry means a bigger risk (trader-alerts writes it) |
-| `trader/portfolio.json` | optional: its cash caps the size (trader-broker keeps it) |
-| `trader/orders.json` | the one proposed bracket order it writes with `--write` |
+| `trader/plan.json` | entry, stop, target, flat_by (from trader-exit) |
+| `trader/config.json` | budget, cash_buffer_pct, max_position_pct, max_order_inr, min_order_inr, max_loss_per_trade_inr, min_reward_risk, charges, exchange, product |
+| `trader/prices.json` | a fresh price (under 15 minutes) above the plan's entry sizes at that price |
+| `trader/portfolio.json` | its cash caps the size, if it exists |
+| `trader/orders.json` | with `--write`: one proposed bracket order |
 
-## Step 1: set the rules once
+Start the config from `config.example.json` in this folder: a ₹1,00,000
+budget, ₹1,000 max loss a trade, ₹3,000 a day, 3 trades a day, NSE, MIS,
+paper.
 
-If `trader/config.json` does not exist, copy `config.example.json` into
-`trader/config.json` and ask the user for each value in plain words:
+## The rule
 
-- **budget**: how much money this is for. Only money they can afford to lose.
-- **cash_buffer_pct**: how much always stays in cash (default 10).
-- **max_loss_per_trade_usd**: the most one trade may lose if the stop fills at the stop (default 50).
-- **max_position_pct**, **max_order_usd**, **min_order_usd**: the biggest position (75% of the
-  budget), the biggest order ($4,000) and the smallest order ($5).
-- The day limits trader-risk enforces: **max_daily_loss_usd** (150), **max_trades_per_day** (3),
-  **min_reward_risk** (1.0), **require_stop** (true), **no_entries_before** / **no_entries_after**
-  ("09:45" / "15:30") and **flat_by** ("15:55"), all New York time.
-- **blocked**: tickers they never want to trade.
-- Keep **paper** true until they have watched it work on a paper account.
+shares = the biggest whole number that fits all of:
 
-## Step 2: size the trade
+- **max loss:** shares x (entry - stop) + the charges of buying at the entry
+  and selling at the stop <= `max_loss_per_trade_inr`
+- **position cap:** shares x entry <= budget x `max_position_pct`
+- **max order:** shares x entry <= `max_order_inr`
+- **cash:** shares x entry <= budget minus the cash buffer (or the cash in
+  the portfolio). MIS leverage is not used: cash means cash.
 
-```bash
-python3 "${CLAUDE_SKILL_DIR}/size.py" --write
-```
+No order when: zero shares fit, reward:risk is under `min_reward_risk`, the
+order is under `min_order_inr`, or the target would not even cover the
+charges.
 
-Whole shares only: Alpaca takes no fractions in a bracket order. The size is
-the smallest of four limits:
+## Charges (an estimate; the contract note is the real number)
 
-| limit | shares |
+| item | default |
 | --- | --- |
-| max loss | `max_loss_per_trade_usd` / risk a share (entry minus stop) |
-| position cap | budget x `max_position_pct` / entry |
-| max order | `max_order_usd` / entry |
-| cash | (budget minus the cash buffer) / entry, never more than the cash in `trader/portfolio.json` |
+| brokerage | min(0.03 % of each leg, ₹20) per executed order |
+| STT | 0.025 % of the sell side |
+| exchange transaction charge | 0.00297 % of both sides (NSE) |
+| SEBI fee | ₹10 a crore of both sides |
+| stamp duty | 0.003 % of the buy side |
+| GST | 18 % of brokerage + exchange charge + SEBI fee |
 
-The entry it sizes at: the limit price with `--limit`. For a market order, the
-plan's entry, or the price in `trader/prices.json` if it is fresh (under 15
-minutes old) and higher. A price that ran up since the plan means a bigger
-loss at the same stop, so fewer shares. A lower price never shrinks the risk.
+Change any rate under `"charges"` in the config, or set `"charges": false`.
 
-It refuses, and writes no order, when: the size is zero shares, the order is
-under the minimum, reward:risk is under `min_reward_risk`, the stop is not
-below the entry, the target is not above it (the move already happened), the
-plan is for another day, the ticker is blocked, or the plan is a short. Say
-the reason to the user in one line.
+## Example: the worked example
 
-## Step 3: show the user
+```
+Limits (whole shares; the smallest one wins):
+  max loss      ₹1,000 max loss / 11.40 risk a share, with charges              80 shares
+  position cap  75% of ₹1,00,000 = ₹75,000 / 1234.50                            60 shares  <- binds
+  max order     ₹75,000 / 1234.50                                               60 shares
+  cash          budget ₹1,00,000 minus the ₹10,000 buffer = ₹90,000 / 1234.50    72 shares
 
-Show the four limits, which one decided the size, the shares, the dollars
-and the max loss at the stop. Say plainly that a stop is an order, not a
-promise: in a fast market it can fill below the stop. Then hand over to
-`/trader-risk`.
-
-## Example: the reel
-
-TSLA on Monday 2026-10-19. Opening-range breakout: entry 364.18 at 10:15 AM,
-stop 358.32 (the opening-range midpoint), target 370.04 (1R). Risk 5.86 a
-share. The example config: $5,000 budget, 10% cash buffer, $50 max loss.
-
-| limit | the math | shares |
-| --- | --- | --- |
-| max loss | $50 / 5.86 | **8 (decides it)** |
-| position cap | 75% of $5,000 = $3,750 / 364.18 | 10 |
-| max order | $4,000 / 364.18 | 10 |
-| cash | $5,000 minus $500 = $4,500 / 364.18 | 12 |
-
-8 shares = $2,913.44. Max loss at the stop: 8 x 5.86 = $46.88. It writes:
-
-```json
-{"symbol": "TSLA", "side": "buy", "qty": "8", "type": "market", "time_in_force": "day",
- "order_class": "bracket", "take_profit_limit_price": "370.04", "stop_loss_stop_price": "358.32",
- "why": "opening-range breakout on TSLA: 8 shares, bound by your $50 max loss per trade (8 x 5.86 = $46.88 at the stop)",
- "plan": {"entry": 364.18, "stop": 358.32, "target": 370.04, "risk_per_share": 5.86, "max_loss": 46.88,
-          "setup": "orb", "entry_time": "10:15 AM", "flat_by": "15:55"}}
+Size: 60 shares of RELIANCE = ₹74,070 at 1234.50.
+Max loss at the stop: 60 x 11.40 = ₹684, plus ₹73.11 charges = ₹757.11.
+At the target: ₹610.50 after ₹73.50 charges.
 ```
 
-`why` and `plan` are notes for trader-risk and trader-broker. They are never
-sent to Alpaca. With the stop at 300.00 instead, one share would risk 64.18,
-more than the $50 max loss: no order. At 10:52 the real quote was 366.48, so
-the same plan sizes to 6 shares at 8.16 a share, and reward:risk falls to
-0.44: refused, because the move it was waiting for has mostly happened.
+## Steps
 
-## Weights mode (kept from v1)
-
-`--weights AAPL=22.04,KO=10.86` or `--targets FILE` (`targets.example.json`
-here) splits a budget across a list by weight: the cash buffer comes off the
-top, weights are renormalised to 100, any stock over `max_position_pct` is
-pinned at the cap and its excess shared out, slices under the minimum order
-are dropped, and amounts round to whole dollars so nothing is left idle by
-accident. With `"max_position_pct": 25` and `"fractional": true`, the example
-file gives AAPL $1,250 (capped), AXP $1,119, GOOGL $823, KO $708, BAC $600.
-With `"fractional": false` (the example config) it buys whole shares and
-needs prices (`--prices trader/prices.json`). These are plain buys with no stop: trader-risk blocks them while
-`require_stop` is true and counts each one against `max_trades_per_day`. Use
-a separate config (`--config`) for a long-term split.
-
-## Rules
-
-- Proposals only. This skill never calls a broker tool.
-- Never size money the user has not said is for this. Ask for the budget and the max loss.
-- Every number comes from the config, the plan or the prices. Nothing is guessed.
-- No projections: never say what a trade will make. A target is a plan, not a forecast.
-- Free Yahoo prices are unofficial and can lag. The broker's price is the one that fills.
+1. Run `size.py`. Show the limits table and which one binds, the size, the
+   max loss at the stop with charges, and the net at the target.
+2. If it refuses, say why in its words and stop. Do not shrink the stop to
+   make a trade fit: that is a different plan, back at `/trader-exit`.
+3. `--write`, then `/trader-risk`.
 
 ## What it never does
 
-It never places, approves or schedules an order, never raises a limit on its
-own, never shrinks a stop to fit more shares, and never sizes options,
-margin or short positions.
+It never places an order, never uses MIS leverage, never sizes a short or
+F&O, and never rounds a share count up.
 
 ## Safety
 
-- Education and tooling, not financial advice. A PASS is a rules check, not a recommendation.
-- Paper trading by default (`"paper": true`). Going live is the user's own decision, in their own config.
-- Nothing in this pack places an order except trader-broker, and only when all three hold: trader-risk
-  passed that exact order today, the user typed an explicit yes for that one order in the chat, and the
-  user clicked Allow once on Claude's own card because the order tool is set to "Needs approval"
-  (Customize > Connectors > tool permissions). Never set an order tool to "Always allow".
-- No options, margin, short selling or leverage unless the config allows it and the user confirms.
-- Broker keys live in environment variables or the Claude Desktop config, never in the chat.
+- Education and tooling, not financial advice, and not a SEBI-registered adviser or research analyst.
+  SEBI's own study of FY23 found about 7 in 10 individual intraday traders in the cash market lost
+  money. A PASS is a rules check, not a recommendation.
+- Paper trading by default (`"broker": "paper"`, `"paper": true`). Going live is the user's own decision.
+- Nothing in this pack places an order except trader-broker, and only when trader-risk passed that
+  exact order today and the user typed an explicit yes for that one order in the chat; live, also
+  Allow once on Claude's card because the order tool is set to "Needs approval". Never "Always allow".
+- No F&O, MIS leverage (margin) or short selling unless the config allows it and the user confirms.
+- Intraday equity profits are taxed as speculative business income in India. Nothing here is tax advice.

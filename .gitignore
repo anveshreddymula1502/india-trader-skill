@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+*.tmp
+# your own trading files: config, plans, orders, paper book, filings
+trader/

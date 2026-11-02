@@ -1,77 +1,68 @@
-# The Day Trader skill
+# The India Trader skill
 
-11 Claude skills for day trading: scan thousands of charts, track breaking news, time every entry and exit, and replay every outcome before you risk a dollar.
+11 Claude skills for intraday trading on the NSE: scan the Nifty for setups, track the filings and the news, time every entry and exit, and replay every outcome before you risk a rupee. Paper trading first.
 
 Free, MIT, no signup, no API key. The tools are plain Python that read free
-public data: Yahoo Finance charts, Nasdaq Trader's symbol lists, SEC EDGAR
-and the House Clerk.
+public data: Yahoo Finance charts and fundamentals (`RELIANCE.NS`), the NSE's
+equity list, corporate announcements and bulk / block deal files, the Nifty
+index lists from niftyindices.com, and Google News (India).
 
-One scans thousands of charts for setups. Another tracks breaking news on
-every stock you watch. One watches a setup bar by bar and tells you the moment
-to get in, and another sets your stop and your target before you do. And the
-craziest one is the Time Machine: before you risk a dollar, it replays the
-rest of the session 10,000 times from the stock's own recent bars, plus every
-past day the same setup fired, and tells you the honest odds.
+This is the India port of the
+[Day Trader skill](https://github.com/Jakeschincariol/day-trader-skill): IST and
+the NSE session, the NSE's 2026 holidays, rupees with Indian digit grouping,
+NSE tick sizes, Indian intraday charges inside every max loss, an MIS flat-by
+before the broker's square-off, a built-in paper broker, and Zerodha Kite for
+when you go live. The news monitor reads NSE filings instead of SEC 8-Ks, the
+earnings analyst reads Yahoo's numbers and the NSE results filing instead of
+SEC XBRL, and the Pelosi tracker becomes a big-money tracker: bulk, block and
+insider deals.
 
-And no trade goes through until you say yes. Nothing in this pack can place
-an order on its own. Paper trading is the default.
-
-> **Looking for the original Trader skill?** Copy an investor's 13F, the
-> stock screener, tax lots and rebalancing live in
-> [github.com/Jakeschincariol/trader-skill](https://github.com/Jakeschincariol/trader-skill).
-> This repo is its day-trading sequel: the Trader skill v2.
+No trade goes through until you say yes. Nothing in this pack can place an
+order on its own. Paper trading is the default, and it is a real simulator,
+not a setting: Indian brokers have no paper accounts.
 
 ## Install
 
-Paste this into Claude:
+As a plugin, in Claude Code, from a local copy:
 
 ```
-https://github.com/Jakeschincariol/day-trader-skill
-
-install skill
+/plugin marketplace add ./india-trader-skill
+/plugin install india-trader-skill@india-trader-skill
 ```
 
-Or as a plugin, in Claude Code:
-
-```
-/plugin marketplace add Jakeschincariol/day-trader-skill
-/plugin install day-trader-skill@day-trader-skill
-```
-
-Claude Code namespaces plugin skills, so installed as a plugin they show up as
-`/day-trader-skill:trader-scanner` and so on. Copy the folders instead if you want
-plain `/trader-scanner`:
+Plugin skills are namespaced: `/india-trader-skill:trader-scanner` and so on.
+Copy the folders instead if you want plain `/trader-scanner`:
 
 ```bash
-git clone https://github.com/Jakeschincariol/day-trader-skill.git
-cp -r day-trader-skill/trader-* ~/.claude/skills/
+cp -r india-trader-skill/trader-* ~/.claude/skills/
 ```
 
-Project-local instead of global: copy the same folders into your repo's
-`.claude/skills/`. No Claude Code at all? Paste any single `SKILL.md` at the
-top of a chat and it runs as a mode. You lose the Python tools, but the method
-works.
+The tools need Python 3.8 or newer. Nothing to pip install. The commands here
+say `python3` (macOS and Linux); on Windows use `python` instead, because the
+Windows installer does not create a `python3` command and `python3` there
+opens the Microsoft Store. For Claude to
+read the results PDFs that `/trader-analyst` saves, install poppler
+(`pdftoppm`). Start your config from the example:
 
-The tools need Python 3.8 or newer. Nothing to pip install. The SEC tools
-(news filings, the analyst) ask you to identify yourself: put your name and
-email in `trader/config.json` (`"sec_user_agent": "Your Name you@example.com"`)
-or in the `SEC_USER_AGENT` environment variable.
+```bash
+mkdir -p trader && cp trader-budget/config.example.json trader/config.json
+```
 
 ## The eleven
 
 | command | job | what it does |
 | --- | --- | --- |
-| `/trader-scanner` | Chart Scanner | Scans thousands of charts for setups: opening-range breakouts, flags, oversold bounces. |
-| `/trader-news` | News Monitor | Tracks breaking news on every stock you watch and flags what moves it. |
+| `/trader-scanner` | Chart Scanner | Scans the Nifty 500 (or every NSE EQ stock) for opening-range breakouts, flags, oversold bounces. |
+| `/trader-news` | News Monitor | Tracks NSE filings and headlines on your stocks, and warns when results are due. |
 | `/trader-entry` | Entry Timer | Watches a setup bar by bar and tells you the moment to get in. |
-| `/trader-exit` | Exit Planner | Sets your stop and your target before you enter, so you know when to get out. |
-| `/trader-timemachine` | Time Machine | Replays every possible outcome of a trade before you risk a dollar: 10,000 simulated sessions plus every past time the setup fired. |
-| `/trader-risk` | Risk Manager | Checks every trade against your limits and stops anything over them. |
-| `/trader-budget` | Budget Manager | Sizes every position to your budget and your max loss per trade. |
-| `/trader-broker` | Order Executor | Sends approved orders to your broker, paper trading by default, never without your yes. |
-| `/trader-alerts` | Price Alerts | Rings when a price, a stop or the opening bell hits. |
-| `/trader-analyst` | Earnings Analyst | Reads earnings reports and sums up what changed. |
-| `/trader-pelosi` | Pelosi Tracker | Reads Congress's stock-trade disclosures the minute they are filed. |
+| `/trader-exit` | Exit Planner | Sets your stop and target on the NSE tick, and a 15:10 flat-by, before you enter. |
+| `/trader-timemachine` | Time Machine | Replays 10,000 sessions of the trade, plus every past time the setup fired. |
+| `/trader-budget` | Budget Manager | Sizes every position to your budget and max loss in rupees, charges included. |
+| `/trader-risk` | Risk Manager | Checks every order against your limits, the entry window and the tick, and blocks what fails. |
+| `/trader-broker` | Order Executor | Paper trades by default; Zerodha Kite when you go live; never without your yes. |
+| `/trader-alerts` | Price Alerts | Rings on the stop, the target, the flat-by and the opening bell. |
+| `/trader-analyst` | Earnings Analyst | Lays out the quarterly numbers in ₹ crore and finds the latest results filing to read. |
+| `/trader-deals` | Big-Money Tracker | Bulk and block deals, and insider and takeover disclosures, by stock or by client. |
 
 ## How to use it
 
@@ -80,137 +71,172 @@ what the last one wrote:
 
 ```
 scanner -> news -> entry -> exit -> timemachine -> budget -> risk -> broker   (one trade)
-alerts: stop, target, flat by the close                                       (while it is open)
-news / analyst / pelosi                                                        (on a schedule)
+alerts: stop, target, flat by 15:10                                            (while it is open)
+news / analyst / deals                                                         (on a schedule)
 ```
 
-An example, the trade in the reel: Tesla, Monday October 19 2026, real data.
+The worked example: RELIANCE, Monday November 2 2026, real data (the tests
+replay it from saved bars).
 
-1. **`/trader-scanner`** at 10:15 AM ET: of the 231 charts in the reel's
-   scan, 42 had closed above their 15-minute opening range. TSLA is one: range 354.47 to 362.18,
-   the 10:10 candle closed at 364.18, 0.55 % over the top.
-2. **`/trader-news`**: the morning's TSLA headlines, in New York time
-   ("Tesla-SpaceX Merger Mania Strikes Wall Street Ahead of Earnings", 8:04,
-   tagged earnings and deal). Tesla reports this week: a day trade is out
-   before the close, so it is not exposed to the report.
-3. **`/trader-entry`** watched TSLA bar by bar. At 10:12 it said waiting (the
-   10:10 bar was still forming). At 10:15 it said triggered: the first
-   5-minute close above the range, 364.18.
-4. **`/trader-exit`** set the plan before the entry: stop at the range's
-   midpoint, 358.32, so 5.86 a share at risk; target one times that risk,
-   370.04; flat by 3:55 PM either way.
-5. **`/trader-timemachine`** replayed the rest of the day 10,000 times, each
-   5-minute candle drawn from TSLA's own candles at that time of day over the
-   previous 59 sessions (seed 19, so anyone can repeat it): target first
-   29.4 %, stop first 25.5 %, still open at the close 45.1 %. It also re-ran
-   the same rule on those 59 real sessions: it fired 33 times, 13 hit the
-   target, 15 the stop, 5 neither. Its verdict: close to a coin flip. That is
-   the point of looking before you risk a dollar.
-6. **`/trader-budget`** with a $5,000 account and a $50 max loss per trade:
-   50 / 5.86 = 8 shares ($2,913.44). If the stop fills at 358.32, the loss is
-   $46.88. It writes one bracket order: buy 8 TSLA, stop-loss 358.32,
-   take-profit 370.04.
-7. **`/trader-risk`** checks it against your limits: the max loss, the daily
-   loss limit, trades per day, reward to risk, the entry window, position
-   size and cash. PASS or BLOCK, with the reason.
-8. **`/trader-broker`** shows you the ticket in plain words. You type yes for
-   that exact order. Claude calls your brokerage connector (Alpaca's MCP
-   server, paper account by default), and Claude's own "Allow once / Deny"
-   card asks you one more time.
-9. **`/trader-alerts`** rings on the stop, the target and at 3:55 PM to
-   flatten whatever is still open.
+1. **`/trader-scanner`** at 9:45 AM IST: of the Nifty 50, 14 charts had closed
+   above their 15-minute opening range. RELIANCE is one: range 1,214.60 to
+   1,231.60, the 9:30 bar closed at 1,234.50, 0.24 % over the top.
+2. **`/trader-entry`**: triggered at 9:35 AM, the first 5-minute close above
+   the range, 1,234.50.
+3. **`/trader-exit`**: stop at the range midpoint, 1,223.10 (on the ₹0.10
+   tick), so ₹11.40 a share at risk; target one times that, 1,245.90; flat
+   by 15:10.
+4. **`/trader-timemachine`**: 10,000 replays drawn from RELIANCE's own bars
+   over the 58 sessions before (seed 19): target first 26.4 %, stop first
+   32.9 %, neither 40.7 %. The same rule on those 58 real sessions fired 28
+   times: 13 target, 11 stop, 4 neither. Verdict: leans toward the stop.
+5. **`/trader-budget`** with a ₹1,00,000 account and a ₹1,000 max loss: the
+   75 % position cap binds at 60 shares (₹74,070). Loss at the stop: 60 x
+   11.40 = ₹684, plus ₹73.11 of charges = ₹757.11. It writes one bracket
+   order: buy 60 RELIANCE, NSE, MIS, then an SL-M sell at 1,223.10 and a
+   LIMIT sell at 1,245.90.
+6. **`/trader-risk`**: PASS, with the reasons it checked.
+7. **`/trader-broker`** shows the ticket. You type yes for that exact order.
+   On paper, `paper.py place` buys 60 at 1,234.50 and `paper.py sync` finds
+   the target filled on the 10:25 bar: gross ₹684, charges ₹73.51, net
+   ₹610.49. With Kite, Claude makes the three `place_order` calls and
+   Claude's own "Allow once / Deny" card asks you each time.
+8. **`/trader-alerts`** rings on the stop, the target and at 15:10.
+
+That evening, on a schedule:
+
+- **`/trader-news`** shows RELIANCE up 11.6 % (MOVING) and the headlines on
+  its Q2 results; Marico's results filings; Bosch's board meeting on a stock
+  split or bonus.
+- **`/trader-analyst MARICO`** lays out the quarters to Q1 FY27 from Yahoo,
+  finds that day's "Outcome of Board Meeting" filing, and notes that Yahoo
+  does not have the Q2 FY27 quarter yet: Claude reads the filing.
+- **`/trader-deals today`**: 87 bulk deals worth ₹1,234.97 crore, the biggest
+  HDFC Mutual Fund buying ₹135.42 crore of EDELALTS.
 
 ## The tools
 
 All standard-library Python. The data tools read public endpoints and are
-polite about it.
+polite about it. On Windows, type `python` where these say `python3`.
 
 ```bash
-python3 trader-scanner/scan.py universe                                # ~5,900 US stocks, Nasdaq Trader
-python3 trader-scanner/scan.py daily                                   # pre-market setups, whole universe
-python3 trader-scanner/scan.py orb --at 10:15                          # opening-range breakouts so far
-python3 trader-news/news.py --tickers TSLA --hours 12                  # headlines, 8-Ks, today's move
-python3 trader-entry/entry.py check TSLA --setup orb                   # waiting / triggered / expired
-python3 trader-entry/entry.py watch TSLA --every 30                    # bar by bar until it triggers
+python3 trader-scanner/scan.py universe                                # the Nifty 500
+python3 trader-scanner/scan.py daily                                   # pre-market setups
+python3 trader-scanner/scan.py orb --at 09:45                          # opening-range breakouts so far
+python3 trader-entry/entry.py check RELIANCE --setup orb               # waiting / triggered / expired
+python3 trader-entry/entry.py watch RELIANCE --every 30                # bar by bar until it triggers
 python3 trader-exit/exit.py plan --stop or-mid --target 1R --write     # -> trader/plan.json
 python3 trader-timemachine/timemachine.py run --write                  # 10,000 replays + the history
 python3 trader-budget/size.py --write                                  # -> trader/orders.json
 python3 trader-risk/check.py                                           # PASS / BLOCK per order
 python3 trader-broker/ticket.py show                                   # the tickets, READY or not
-python3 trader-alerts/alerts.py add --from-plan                        # stop, target, flat by close
+python3 trader-broker/paper.py place --index 1                         # paper: fill an approved ticket
+python3 trader-broker/paper.py sync                                    # paper: stop, target or flat-by
+python3 trader-alerts/alerts.py add --from-plan                        # stop, target, flat by 15:10
 python3 trader-alerts/alerts.py check                                  # rings what hit, once
-python3 trader-analyst/facts.py TSLA                                   # quarters, growth, EPS
-python3 trader-pelosi/ptr.py index --member pelosi                     # her PTRs this year
+python3 trader-news/news.py --symbols RELIANCE TCS                     # filings, headlines, results due
+python3 trader-analyst/facts.py MARICO                                 # quarters in ₹ crore + latest filing
+python3 trader-deals/deals.py today                                    # bulk and block deals, biggest first
+python3 trader-deals/deals.py client "hdfc mutual"                     # one client's kept deals
 ```
 
 ```bash
 python3 -m unittest discover -s tests -v
 ```
 
-The tests run offline, on fixtures cut from real data: TSLA's 5-minute bars
-for the 60 days to October 19 2026, the 10:15 AM opening-range scan, Yahoo's
-TSLA headlines that morning, the House Clerk's 2026 index, real PTR text and
-real XBRL facts. They reproduce every number in the example above.
+The tests run offline, on fixtures cut from real data: RELIANCE's 5-minute
+bars for the 60 days to November 2 2026, the Nifty 50's 5-minute bars that
+day and 3 months of their daily closes, the Nifty 50 list and NSE's equity
+list, that evening's NSE announcements (trimmed), Google News, Yahoo
+fundamentals for RELIANCE and MARICO, and the day's bulk and block deal
+files. They reproduce every number in the example above.
 
 ## Fine print
 
 **Not financial advice.** This is software that reads public data and does
-arithmetic. It does not know your situation and it cannot see the future.
-Most people who day trade lose money. You can lose money. Decide for
-yourself, and talk to a licensed professional if you need advice.
+arithmetic. It is not a SEBI-registered investment adviser or research
+analyst, and it gives no tips. SEBI's own study of FY23 found that about 7 in
+10 individual intraday traders in the equity cash market lost money. You can
+lose money. Decide for yourself, and talk to a SEBI-registered adviser if you
+need advice.
 
 **No trade goes through until you say yes.** Only `/trader-broker` can lead to
 an order, and only after `/trader-risk` passes that exact order and you type
-yes for it in the chat. Set your brokerage tool to "Needs approval" in Claude
-(Customize, Connectors, tool permissions), never "Always allow", so Claude's
-own "Allow once / Deny" card is a second check. No options, margin, short
-selling or leverage unless you turn them on.
+yes for it in the chat. Live, set the Kite server's order tools to "Needs
+approval" in Claude, never "Always allow", so Claude's own "Allow once / Deny"
+card is a second check. No F&O, MIS leverage, CNC delivery or short selling
+unless you turn them on.
 
-**Paper first.** `"paper": true` is the default in `config.example.json`, and
-Alpaca's MCP server defaults to its paper account. Keys live in environment
-variables, never in the chat.
+**Paper first.** `"broker": "paper"` and `"paper": true` are the defaults.
+The paper broker fills at the last bar's price with no queue, no partial
+fills and no slippage: a paper profit is a ceiling, not a forecast.
+
+**Zerodha Kite.** Zerodha's hosted MCP server (`mcp.kite.trade`) leaves out
+the tools that place orders. Placing orders needs the server self-hosted
+with your own Kite Connect app. Zerodha has no equity bracket orders and its
+GTTs do not take MIS positions, so a bracket here is three orders, and when
+one exit leg fills the other must be cancelled. Keys and logins never go in
+the chat.
+
+**Square-off.** Brokers close intraday (MIS) positions themselves from about
+15:15 to 15:25, at market, and many charge for it. The pack's flat-by is
+15:10 so you are out first.
+
+**Charges are an estimate.** Brokerage, STT, exchange charges, SEBI fee,
+stamp duty and GST follow a discount broker's intraday schedule; your
+contract note is the real number. Change the rates in `trader/config.json`.
+
+**Ticks and circuits.** Prices round to the NSE tick for their band (₹0.01
+under ₹250 up to ₹5 above ₹20,000). NSE sets the band monthly, so near a
+band edge set `"tick_size"`. Price bands (circuits) and the ASM / GSM lists
+are not checked: look at them on your broker's app.
 
 **The Time Machine is a simulation, not a prediction.** It is built from the
-stock's own last 60 days of 5-minute bars. The future can do things those 60
-days never did: an earnings report, a halt, a headline. Treat its odds as a
-reality check, never as a promise.
+stock's own last 60 days of 5-minute bars. Results, a block deal, a circuit
+or a headline can do things those 60 days never did.
 
-**A stop is a plan, not a guarantee.** In a fast market or across a gap, a
-stop order can fill well past its price. The max loss shown is the loss at
-the stop price.
+**A stop is a plan, not a guarantee.** In a fast market, a gap or a circuit,
+a stop can fill well past its price. The max loss shown is the loss at the
+stop price.
 
 **The data is free and unofficial.** Yahoo Finance's chart endpoint is not an
-official API: it can lag, change or rate-limit you. The scanner and the entry
-timer read 1-minute or 5-minute bars, not every tick. Check anything that
-matters against your broker before you act on it.
+official API: it can lag, change or rate-limit you, and it often leaves the
+15:20 and 15:25 bars empty. Check anything that matters on your broker.
 
-**Day-trading rules.** FINRA removed the $25,000 pattern-day-trader minimum
-on June 4, 2026 (Regulatory Notice 26-10), and brokers may phase the change
-in until October 20, 2027, so yours may still apply the old rule. If it does,
-set `"pdt_guard": true` and `/trader-risk` counts your day trades.
+**News, filings and results.** The NSE announcements feed holds about one
+day, so trader-news keeps a 90-day archive; run it daily. Google News and
+Yahoo's fundamentals are free and unofficial, and Yahoo's quarters lag the
+results by days or weeks: the company's filing is the primary source.
 
-**Congress's trades are public, not inside information.** Members must disclose
-trades over $1,000 within 45 days (the STOCK Act). The Pelosi skill reads those
-public filings the minute they post.
+**Deals are history, not signals.** Bulk deals (more than 0.5 % of a
+company's shares in a day) and block deals (₹25 crore or more in the block
+windows, since December 2025) are published after the trades. They say who
+and how much, never why. The files hold one day, so the history starts the
+day you start running `/trader-deals`.
 
-**Taxes.** Day-trading gains are short-term gains, and frequent trading makes
-wash sales likely. Nothing here is tax advice.
+**The calendar.** NSE's 2026 trading holidays are built in; for 2027 the
+tools say the list is unknown until it is added. Muhurat trading is not
+supported.
+
+**Taxes.** Intraday equity profits and losses are speculative business
+income in India, not capital gains. Nothing here is tax advice.
 
 ## Files
 
 ```
-trader-scanner/     SKILL.md, scan.py
-trader-news/        SKILL.md, news.py
-trader-entry/       SKILL.md, entry.py
-trader-exit/        SKILL.md, exit.py
-trader-timemachine/ SKILL.md, timemachine.py
-trader-risk/        SKILL.md, check.py
-trader-budget/      SKILL.md, size.py, config.example.json, targets.example.json
-trader-broker/      SKILL.md, ticket.py, claude_desktop_config.example.json
-trader-alerts/      SKILL.md, alerts.py, alerts.example.json
-trader-analyst/     SKILL.md, facts.py, metrics.example.json
-trader-pelosi/      SKILL.md, ptr.py
-tests/              unittest suite + offline fixtures
+trader-scanner/scan.py          universe, daily and orb scans
+trader-entry/entry.py           the entry timer
+trader-exit/exit.py             the exit planner
+trader-timemachine/timemachine.py
+trader-budget/size.py           sizing with charges; config.example.json
+trader-risk/check.py            the rule book
+trader-broker/ticket.py         tickets, your yes, the log; Kite place_order calls
+trader-broker/paper.py          the paper broker
+trader-alerts/alerts.py         alerts and the NSE clock
+trader-news/news.py             NSE filings, headlines, results due; the announcement archive
+trader-analyst/facts.py         quarterly numbers in ₹ crore and the latest results filing
+trader-deals/deals.py           bulk, block, insider and takeover deals
+tests/                          offline tests on real NSE fixtures
 ```
 
-MIT. Made by [Jake Schincariol](https://opusjake.ai).
+MIT licensed, like the pack it is ported from.

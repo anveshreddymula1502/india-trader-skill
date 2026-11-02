@@ -1,104 +1,98 @@
 ---
 name: trader-news
 description: >-
-  News Monitor. Tracks breaking news on every stock you watch and flags what
-  moves it: Yahoo Finance headlines per ticker, each company's 8-K filings on
-  SEC EDGAR (earnings, CEO changes, deals, restatements, bankruptcy) and how
-  far each stock is from yesterday's close. Shows only what is new since the
-  last check, newest first, in New York time, tags each item (earnings,
-  analyst, deal, halt, regulatory, macro...) and never repeats one. Use when
-  the user says "any news on TSLA", "why is this moving", "what's the news on
-  my watchlist", "morning briefing", "pre-market news", "monitor the news",
-  "did anything break", "check the 8-Ks", or after /trader-scanner finds setups.
-argument-hint: "[tickers]"
+  News Monitor for NSE stocks. Tracks the exchange filings and the headlines
+  on every stock you watch or hold and flags what moves it: NSE corporate
+  announcements (results, board meetings, dividends, bonus and splits,
+  management changes, deals, fund raising, insider and takeover disclosures,
+  the exchange asking about a rumour), Google News India headlines, and how
+  far each stock has moved today. Warns RESULTS DUE when a company's board
+  meets on results today or on the next trading day. Prints only what is new
+  since the last check, in IST, and keeps a 90-day archive of announcements
+  for trader-analyst and trader-deals. Use when the user says "any news on
+  RELIANCE", "what's happening with my stocks", "why is it moving", "check
+  the filings", "results date", "news before I trade", or after
+  /trader-scanner and before /trader-entry.
+argument-hint: "[SYMBOL ...] [--hours N] [--all]"
 ---
 
 # trader-news
 
-A chart can look perfect and still be about to gap on an earnings date, a
-halt or a lawsuit. Before a setup becomes a trade, this skill reads the two
-feeds that carry those first, for every stock on the watchlist, and tells you
-only what is new. It also prints how far each stock has moved today, so a
-headline and a move sit side by side.
+The News Monitor reads what the companies told the exchange and what the
+papers wrote, for your stocks only, and shows what is new. For a day trader
+the most useful line is the first one: RESULTS DUE. A company that reports
+today or tomorrow can gap past any stop.
 
-Tool in this folder (standard library Python, no keys):
+`${CLAUDE_SKILL_DIR}` below is this skill's folder (where this SKILL.md lives).
+On Windows, run the commands with `python` instead of `python3`: the Windows Python installer
+does not create a `python3` command, and `python3` there opens the Microsoft Store instead.
 
 ```bash
-python3 "${CLAUDE_SKILL_DIR}/news.py"                         # watchlist + plan + portfolio
-python3 "${CLAUDE_SKILL_DIR}/news.py" --tickers TSLA NVDA --hours 12
-python3 "${CLAUDE_SKILL_DIR}/news.py" --no-sec --json
+python3 "${CLAUDE_SKILL_DIR}/news.py"                               # watchlist + plan + portfolio
+python3 "${CLAUDE_SKILL_DIR}/news.py" --symbols RELIANCE TCS INFY
+python3 "${CLAUDE_SKILL_DIR}/news.py" --symbols MARICO --all --hours 72
+python3 "${CLAUDE_SKILL_DIR}/news.py" --no-headlines                # exchange filings only
 ```
+
+Other flags: `--no-moves`, `--move-pct 3`, `--json`, `--dry-run`,
+`--offline DIR`, `--now "2026-11-02 18:00"` (IST).
 
 ## What it reads and writes
 
-| file / feed | what |
+| file | what |
 | --- | --- |
-| `--tickers`, else `trader/watchlist.json` | the scanner's hits (trader-scanner) |
-| `trader/plan.json` | the trade you are planning (trader-exit) |
-| `trader/portfolio.json` | what you hold (trader-broker records fills there) |
-| Yahoo Finance headline RSS | `https://feeds.finance.yahoo.com/rss/2.0/headline?s=TSLA&region=US&lang=en-US` |
-| Yahoo Finance chart endpoint | the last price against yesterday's close (unofficial, can lag) |
-| SEC EDGAR company Atom feed | 8-K by default (`--forms 8-K,10-Q` for more); needs `sec_user_agent` in `trader/config.json` or `SEC_USER_AGENT`, else filings are skipped with a note |
-| `trader/state/news.json` | what has been shown (kept 30 days) and each ticker's CIK |
+| NSE announcements RSS | every company's filings for about the last day: subject, text, link to the PDF or XBRL |
+| NSE `EQUITY_L.csv` | company names to symbols; cached a day in `trader/state/equity_l.csv` |
+| Google News RSS (India) | headlines naming the company, last two days |
+| Yahoo chart API | today's move against yesterday's close |
+| `trader/state/news.json` | what you have already seen (30 days) |
+| `trader/state/announcements.json` | every announcement read, 90 days, for trader-analyst and trader-deals |
 
-## The rules
+## Reading the output
 
-- **Headlines are leads, not facts.** Before telling the user something
-  happened, open the story or the filing and read it. Quote the source and
-  link it. Never summarise a paywalled story you could not read: say so.
-- **Filings beat headlines.** If an 8-K and a headline disagree, the 8-K is
-  what the company told the SEC.
-- **Say what it touches.** Every item lists the tickers it touches and its
-  tags: earnings, analyst, legal, deal, capital, people, risk, halt,
-  regulatory, macro. Filings marked `!` carry an important 8-K item: earnings
-  results (2.02), an officer change (5.02), an impairment (2.06), a delisting
-  notice (3.01), past financials no longer reliable (4.02), bankruptcy (1.03)
-  or a cyber incident (1.05).
-- **MOVING** marks a stock 3 % or more from yesterday's close (`--move-pct`).
-  A move with no headline is worth saying out loud too.
-- **No predictions.** Report what was published and how far the price is from
-  yesterday's close. Never say what the stock will do next.
+- `RESULTS DUE TODAY` / `RESULTS DUE <date>`: a board meeting on financial
+  results today or on the next trading day. Say it first. An intraday trade
+  in that stock is a bet on the results as much as on the chart.
+- `MOVING`: 3 % or more from yesterday's close.
+- `!` marks filings that tend to move a stock: results, deals, takeover or
+  pledge, legal, bonus or split, and a rumour check.
+- Each line has its tags and the link. Filings are the company's own words;
+  headlines are leads, not facts.
 
 ## Steps
 
-1. Run the check: `python3 "${CLAUDE_SKILL_DIR}/news.py"`. Exit code 1 means
-   nothing new. `--all` shows items already seen, `--json` gives everything
-   machine readable, `--dry-run` leaves the state alone.
-2. Read the items that matter: every `!` filing, anything tagged earnings,
-   halt, legal, regulatory or risk, and every MOVING ticker first.
-3. Write a short brief, per ticker: what happened, the source and link, the
-   move, and one line on why it matters to the setup (for example "earnings
-   are this week: an overnight gap can jump past any stop").
-4. If a story changes the picture, say so before `/trader-entry` and
-   `/trader-exit`: an earnings date inside the trade, a halt, an offering.
-   Never act on a headline alone.
+1. Run `news.py` (or `--symbols` for the user's stocks).
+2. Lead with any RESULTS DUE line and any MOVING line, then the new filings,
+   then the headlines that matter. Skip the noise (NAV declarations, newspaper
+   ads, routine compliance).
+3. If a filing matters, open the link and read it before summarising it.
+4. For a results filing: `/trader-analyst SYMBOL` lays out the numbers.
+5. Run it daily (a scheduled task) so the announcement archive stays whole:
+   the NSE feed itself only holds about a day.
 
-During the session: `/loop 15m /trader-news`, or a scheduled task each
-morning before the open.
+## Example: Monday 2026-11-02, after the close
 
-## Example: the reel
-
-Monday 2026-10-19, TSLA broke its opening range at 10:15 AM ET. The check at
-10:15 (Yahoo Finance's TSLA feed, 16 headlines since 8:00) leads with the
-morning's real stories: "Meta and Musk earnings and September pending home
-sales: What to Watch" (8:00, earnings), "Tesla-SpaceX Merger Mania Strikes
-Wall Street Ahead of Earnings" (8:04, earnings, deal), "Tech Stock Rebound
-Nudges US Equity Futures Mostly Higher Pre-Bell" (8:02, macro). The brief:
-"Tesla reports this week, so the stock can gap overnight; today's trade is
-in and out before the close. No new 8-K." At 10:52 the price line reads
-`TSLA 366.48 +3.31% vs yesterday's close 354.72 at 10:52 ET  MOVING`. When a
-ticker has no news, say so rather than padding the brief.
+```
+RELIANCE   ₹1,300.00 +11.60% vs yesterday's close ₹1,164.90 at 15:29 IST  MOVING
+! 2026-11-02 21:04 IST  BOSCHLTD   NSE filing      Board Meeting Intimation: ... to consider and approve Stock split/Bonus.
+  2026-11-02 18:47 IST  MARICO     BusinessLine    Marico Q2 profit rises 31% to ₹550 crore as foods, digital-first, ...
+! 2026-11-02 15:40 IST  MARICO     NSE filing      Outcome of Board Meeting: Please find enclosed outcome of the Board Meeting ...
+```
 
 ## What it never does
 
-- Never invents or embellishes a story, a quote or a number.
-- Never trades on news, and never tells the user to buy or sell because of a
-  headline.
-- Never hammers a server: one request per feed per ticker, a pause between
-  calls, and SEC's 10 requests a second limit stays far away.
+It never places an order, never calls news good or bad for a price, and
+never treats a headline as confirmed. It does not scrape sites that block
+scripts: what it reads, a browser reads too, without logging in.
 
 ## Safety
 
-Education and tooling, not financial advice. This skill only reads and
-reports. Nothing places an order except `/trader-broker`, after
-`/trader-risk` passes and the user types an explicit yes for that order.
+- Education and tooling, not financial advice, and not a SEBI-registered adviser or research analyst.
+  SEBI's own study of FY23 found about 7 in 10 individual intraday traders in the cash market lost
+  money. A PASS is a rules check, not a recommendation.
+- Paper trading by default (`"broker": "paper"`, `"paper": true`). Going live is the user's own decision.
+- Nothing in this pack places an order except trader-broker, and only when trader-risk passed that
+  exact order today and the user typed an explicit yes for that one order in the chat; live, also
+  Allow once on Claude's card because the order tool is set to "Needs approval". Never "Always allow".
+- No F&O, MIS leverage (margin) or short selling unless the config allows it and the user confirms.
+- Google News and Yahoo are free and unofficial; the NSE filing is the primary source.
