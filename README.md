@@ -21,6 +21,9 @@ No trade goes through until you say yes. Nothing in this pack can place an
 order on its own. Paper trading is the default, and it is a real simulator,
 not a setting: Indian brokers have no paper accounts.
 
+**New here? Read [GUIDE.md](GUIDE.md):** setup, your config, the trading day
+hour by hour, and a full worked trade with the real output of every command.
+
 ## Install
 
 As a plugin, in Claude Code, straight from GitHub:
