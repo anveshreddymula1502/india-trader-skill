@@ -693,6 +693,18 @@ cloud run starts from a fresh clone:
    schedules/evening.md"*. Run it once by hand first: NSE and Yahoo can
    refuse cloud addresses, and then the same routine runs on your PC instead.
 
+Two more routines use the same data repo and only ever add a report to it:
+
+| routine | when (IST) | cron (UTC) | what you get |
+| --- | --- | --- | --- |
+| `schedules/morning.md` | 08:45 | `15 3 * * 1-5` | `scan.py daily` plus news on the hits: today's watchlist, results skipped |
+| `schedules/breakout.md` | 09:40 | `10 4 * * 1-5` | `scan.py orb`, then entry, exit plan, odds, size and risk check on each hit: the ones that PASS |
+
+A breakout notification is a candidate, not an order. A cloud run starts a
+few minutes late, so re-run `entry.py check` on your PC, build the plan there
+and say yes there. The cloud's risk check cannot see trades you have not
+pushed; yours can.
+
 Each morning, `git -C trader pull` brings last night's report and state down
 before you scan.
 
